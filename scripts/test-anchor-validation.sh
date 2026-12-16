@@ -3,6 +3,8 @@
 
 set -e
 
+source "$(dirname "$0")/lib-json.sh"
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -43,8 +45,8 @@ echo "$OUTPUT" | jq . || echo "$OUTPUT"
 echo ""
 
 # Parse JSON output
-IS_OUTDATED=$(echo "$OUTPUT" | jq -r '.is_outdated')
-NEWER_COUNT=$(echo "$OUTPUT" | jq '.newer_versions | length')
+IS_OUTDATED=$(json_get '.is_outdated' "$OUTPUT")
+NEWER_COUNT=$(json_get '.newer_versions | length' "$OUTPUT")
 
 echo "Results:"
 echo "  - is_outdated: $IS_OUTDATED"
@@ -120,8 +122,8 @@ echo "Output:"
 echo "$OUTPUT2" | jq . || echo "$OUTPUT2"
 echo ""
 
-IS_OUTDATED2=$(echo "$OUTPUT2" | jq -r '.is_outdated')
-NEWER_COUNT2=$(echo "$OUTPUT2" | jq '.newer_versions | length')
+IS_OUTDATED2=$(json_get '.is_outdated' "$OUTPUT2")
+NEWER_COUNT2=$(json_get '.newer_versions | length' "$OUTPUT2")
 
 echo "Results:"
 echo "  - is_outdated: $IS_OUTDATED2"
@@ -170,8 +172,8 @@ echo "Output:"
 echo "$OUTPUT3" | jq . || echo "$OUTPUT3"
 echo ""
 
-IS_OUTDATED3=$(echo "$OUTPUT3" | jq -r '.is_outdated')
-NEWER_COUNT3=$(echo "$OUTPUT3" | jq '.newer_versions | length')
+IS_OUTDATED3=$(json_get '.is_outdated' "$OUTPUT3")
+NEWER_COUNT3=$(json_get '.newer_versions | length' "$OUTPUT3")
 
 echo "Results:"
 echo "  - is_outdated: $IS_OUTDATED3"

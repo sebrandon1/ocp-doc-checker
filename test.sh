@@ -3,6 +3,8 @@
 
 set -e
 
+source "$(dirname "$0")/scripts/lib-json.sh"
+
 # Colors for output
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -53,15 +55,15 @@ test_outdated_url() {
     fi
     
     # Expected: is_outdated = true
-    IS_OUTDATED=$(echo "$OUTPUT" | jq -r '.is_outdated')
+    IS_OUTDATED=$(json_get '.is_outdated' "$OUTPUT") || return 1
     if [ "$IS_OUTDATED" != "true" ]; then
         echo "Expected is_outdated=true, got $IS_OUTDATED"
         return 1
     fi
-    
+
     # Expected: At least one newer version
-    NEWER_COUNT=$(echo "$OUTPUT" | jq '.newer_versions | length')
-    if [ $NEWER_COUNT -lt 1 ]; then
+    NEWER_COUNT=$(json_get '.newer_versions | length' "$OUTPUT") || return 1
+    if [ "$NEWER_COUNT" -lt 1 ]; then
         echo "Expected at least 1 newer version, got $NEWER_COUNT"
         return 1
     fi
@@ -90,14 +92,14 @@ test_current_url() {
     fi
     
     # Expected: is_outdated = false
-    IS_OUTDATED=$(echo "$OUTPUT" | jq -r '.is_outdated')
+    IS_OUTDATED=$(json_get '.is_outdated' "$OUTPUT") || return 1
     if [ "$IS_OUTDATED" != "false" ]; then
         echo "Expected is_outdated=false, got $IS_OUTDATED"
         return 1
     fi
-    
+
     # Expected: latest_version = 5.0
-    LATEST=$(echo "$OUTPUT" | jq -r '.latest_version')
+    LATEST=$(json_get '.latest_version' "$OUTPUT") || return 1
     if [ "$LATEST" != "5.0" ]; then
         echo "Expected latest_version=5.0, got $LATEST"
         return 1
@@ -109,24 +111,27 @@ test_current_url() {
 # Test 3: Verify specific URL replacement
 test_url_replacement() {
     echo "Testing specific URL replacement..."
-    
+
     local input_url="https://docs.redhat.com/en/documentation/openshift_container_platform/4.17/html-single/disconnected_environments/index#mirroring-image-set-full"
-    local expected_url="https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html-single/disconnected_environments/index#mirroring-image-set-full"
-    
+
     set +e
     OUTPUT=$(./ocp-doc-checker -url "$input_url" -json 2>&1)
     set -e
-    
-    # Extract 4.20 URL
-    ACTUAL_URL=$(echo "$OUTPUT" | jq -r '.newer_versions[] | select(.version=="4.20") | .url')
-    
+
+    # The newest reported version's URL must be the input URL with only the
+    # version segment swapped. Which release is newest depends on the live
+    # docs, so derive it from the tool's own output instead of hardcoding one.
+    LATEST_VERSION=$(json_get '.latest_version' "$OUTPUT") || return 1
+    expected_url="${input_url/4.17/$LATEST_VERSION}"
+    ACTUAL_URL=$(json_get '.newer_versions[-1].url' "$OUTPUT") || return 1
+
     if [ "$ACTUAL_URL" != "$expected_url" ]; then
         echo "URL replacement mismatch:"
         echo "  Expected: $expected_url"
         echo "  Actual:   $ACTUAL_URL"
         return 1
     fi
-    
+
     echo "Correct URL replacement: $ACTUAL_URL"
     return 0
 }
@@ -170,17 +175,24 @@ test_anchor_preservation() {
     OUTPUT=$(./ocp-doc-checker -url "$url" -json 2>&1)
     set -e
     
-    # Check that all newer version URLs contain the anchor
-    URLS=$(echo "$OUTPUT" | jq -r '.newer_versions[].url')
-    
+    # Check that all newer version URLs contain the anchor. There must be at
+    # least one, otherwise an empty list would vacuously "preserve" the anchor.
+    NEWER_COUNT=$(json_get '.newer_versions | length' "$OUTPUT") || return 1
+    if [ "$NEWER_COUNT" -lt 1 ]; then
+        echo "Expected at least 1 newer version to check, got $NEWER_COUNT"
+        return 1
+    fi
+
+    URLS=$(json_get '.newer_versions[].url' "$OUTPUT") || return 1
+
     while IFS= read -r check_url; do
-        if [ -n "$check_url" ] && ! echo "$check_url" | grep -q "#$expected_anchor"; then
+        if [ -n "$check_url" ] && ! echo "$check_url" | grep -qF "#$expected_anchor"; then
             echo "Anchor not preserved in: $check_url"
             return 1
         fi
     done <<< "$URLS"
-    
-    echo "Anchor preserved in all newer version URLs"
+
+    echo "Anchor preserved in all $NEWER_COUNT newer version URLs"
     return 0
 }
 
@@ -196,17 +208,17 @@ test_version_comparison() {
     set -e
     
     # Count how many newer versions are found
-    NEWER_COUNT=$(echo "$OUTPUT" | jq '.newer_versions | length')
-    
+    NEWER_COUNT=$(json_get '.newer_versions | length' "$OUTPUT") || return 1
+
     # Should find at least 2 newer versions
-    if [ $NEWER_COUNT -lt 2 ]; then
+    if [ "$NEWER_COUNT" -lt 2 ]; then
         echo "Expected at least 2 newer versions from 4.15, got $NEWER_COUNT"
         return 1
     fi
-    
+
     # Verify versions are sorted (latest should be higher than first)
-    FIRST_VERSION=$(echo "$OUTPUT" | jq -r '.newer_versions[0].version')
-    LAST_VERSION=$(echo "$OUTPUT" | jq -r '.newer_versions[-1].version')
+    FIRST_VERSION=$(json_get '.newer_versions[0].version' "$OUTPUT") || return 1
+    LAST_VERSION=$(json_get '.newer_versions[-1].version' "$OUTPUT") || return 1
     
     echo "Found $NEWER_COUNT newer versions from 4.15 (${FIRST_VERSION} to ${LAST_VERSION})"
     return 0
@@ -227,14 +239,14 @@ test_anchor_validation() {
     echo "Testing legacy SR-IOV URL where anchor moved in newer versions..."
     
     # Expected: is_outdated = false (no valid newer versions because anchor missing)
-    IS_OUTDATED=$(echo "$OUTPUT" | jq -r '.is_outdated')
+    IS_OUTDATED=$(json_get '.is_outdated' "$OUTPUT") || return 1
     if [ "$IS_OUTDATED" != "false" ]; then
         echo "Expected is_outdated=false (anchor missing in 4.18, 4.19, and 4.20), got $IS_OUTDATED"
         return 1
     fi
-    
+
     # Expected: newer_versions = 0 (anchor doesn't exist in newer versions)
-    NEWER_COUNT=$(echo "$OUTPUT" | jq '.newer_versions | length')
+    NEWER_COUNT=$(json_get '.newer_versions | length' "$OUTPUT") || return 1
     if [ "$NEWER_COUNT" != "0" ]; then
         echo "Expected 0 newer versions (legacy anchor missing), got $NEWER_COUNT"
         return 1
@@ -252,13 +264,13 @@ test_anchor_validation() {
     echo "Testing URL where anchor exists in all versions..."
     
     # Expected: Should find newer versions
-    IS_OUTDATED2=$(echo "$OUTPUT2" | jq -r '.is_outdated')
+    IS_OUTDATED2=$(json_get '.is_outdated' "$OUTPUT2") || return 1
     if [ "$IS_OUTDATED2" != "true" ]; then
         echo "Expected is_outdated=true (anchor exists in newer versions), got $IS_OUTDATED2"
         return 1
     fi
-    
-    NEWER_COUNT2=$(echo "$OUTPUT2" | jq '.newer_versions | length')
+
+    NEWER_COUNT2=$(json_get '.newer_versions | length' "$OUTPUT2") || return 1
     if [ "$NEWER_COUNT2" -lt 1 ]; then
         echo "Expected at least 1 newer version (anchor exists), got $NEWER_COUNT2"
         return 1

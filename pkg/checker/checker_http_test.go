@@ -548,3 +548,21 @@ func TestCheck_ConcurrentFetchesShareOneError(t *testing.T) {
 		t.Errorf("requests = %d, want 1 (waiters join the in-flight fetch)", got)
 	}
 }
+
+// docs.redhat.com's edge serves only User-Agents that begin with "curl/<ver>";
+// every other value is answered with 403. Guard that requirement so a future
+// tidy-up of the strings cannot silently break live requests.
+func TestUserAgentsStartWithCurl(t *testing.T) {
+	for name, ua := range map[string]string{
+		"DefaultUserAgent": DefaultUserAgent,
+		"UserAgent(dev)":   UserAgent("dev"),
+	} {
+		if !strings.HasPrefix(ua, "curl/") {
+			t.Errorf("%s = %q, want a prefix of %q", name, ua, "curl/")
+		}
+	}
+
+	if got, want := UserAgent("1.2.3"), "ocp-doc-checker/1.2.3"; !strings.Contains(got, want) {
+		t.Errorf("UserAgent(1.2.3) = %q, want it to contain %q", got, want)
+	}
+}
