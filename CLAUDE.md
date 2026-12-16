@@ -16,7 +16,7 @@ make build
 ### Run
 ```bash
 # Check single URL
-./ocp-doc-checker -url "https://docs.redhat.com/en/documentation/openshift_container_platform/4.17/..."
+./ocp-doc-checker -url "https://docs.redhat.com/en/documentation/openshift_container_platform/<version>/html-single/<title>/index"
 
 # Scan a file or directory
 ./ocp-doc-checker -dir /path/to/files

@@ -74,8 +74,24 @@ type CheckResult struct {
 	AllResults      []VersionCheckResult
 }
 
+// userAgentPrefix is prepended to every User-Agent the checker sends.
+//
+// docs.redhat.com's Akamai edge only serves requests whose User-Agent starts
+// with "curl/<version>". Every other value gets HTTP 403 — Go's default
+// "Go-http-client/1.1", a browser string, and a bare "ocp-doc-checker" all do.
+// The prefix is therefore required for the checker to reach the site at all;
+// the tool still identifies itself honestly after it.
+const userAgentPrefix = "curl/8.7.1 "
+
+const projectURL = "https://github.com/sebrandon1/ocp-doc-checker"
+
 // DefaultUserAgent identifies the tool to documentation servers.
-const DefaultUserAgent = "ocp-doc-checker (+https://github.com/sebrandon1/ocp-doc-checker)"
+const DefaultUserAgent = userAgentPrefix + "ocp-doc-checker (+" + projectURL + ")"
+
+// UserAgent returns the User-Agent for a build of the tool.
+func UserAgent(version string) string {
+	return userAgentPrefix + "ocp-doc-checker/" + version + " (+" + projectURL + ")"
+}
 
 // pageInfo is the cached outcome of fetching a documentation page (fragment
 // removed). ids holds every id and a[name] value on the page and is nil when

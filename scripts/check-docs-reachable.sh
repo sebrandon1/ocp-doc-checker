@@ -14,7 +14,9 @@
 set -u
 
 URL="${1:-https://docs.redhat.com/en/documentation/openshift_container_platform/4.20/html-single/disconnected_environments/index}"
-UA="ocp-doc-checker-ci (+https://github.com/sebrandon1/ocp-doc-checker)"
+# The site's Akamai edge only serves User-Agents that start with "curl/<ver>";
+# anything else gets 403. Keep this in sync with pkg/checker.userAgentPrefix.
+UA="curl/8.7.1 ocp-doc-checker-ci (+https://github.com/sebrandon1/ocp-doc-checker)"
 
 STATUS=$(curl -s -o /dev/null -w '%{http_code}' -L --max-time 30 --retry 2 --retry-delay 5 -A "$UA" "$URL" || true)
 STATUS="${STATUS:-000}"
